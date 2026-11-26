@@ -21,6 +21,7 @@ services:
       - Subsonic__AdminPassword=${SUBSONIC_ADMIN_PASSWORD:-}
       # Music service to use: Deezer, Qobuz, Tidal, Yandex, or SquidWTF (deprecated) (default: Deezer)
       - Subsonic__MusicService=${MUSIC_SERVICE:-Deezer}
+      - Subsonic__EnableDeezerRadio=${ENABLE_DEEZER_RADIO:-false}
       # Storage mode: Permanent (saved to library), Cache (temporary, auto-cleanup)
       - Subsonic__StorageMode=${STORAGE_MODE:-Permanent}
       # Cache duration in hours when StorageMode=Cache (default: 1)

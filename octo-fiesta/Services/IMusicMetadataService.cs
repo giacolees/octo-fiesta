@@ -78,4 +78,8 @@ public interface IMusicMetadataService
     /// <param name="externalId">Playlist ID from the provider</param>
     /// <returns>List of songs in the playlist</returns>
     Task<List<Song>> GetPlaylistTracksAsync(string externalProvider, string externalId);
+
+    /// <summary>Gets a provider radio mix for a song or artist ID.</summary>
+    Task<List<Song>> GetRadioAsync(string seedType, string id, int limit, CancellationToken cancellationToken)
+        => Task.FromResult(new List<Song>());
 }

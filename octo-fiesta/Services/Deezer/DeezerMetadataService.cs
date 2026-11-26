@@ -31,7 +31,7 @@ public class DeezerMetadataService : IMusicMetadataService
     /// playlist loses a handful of tracks on the first pass. Returns the response body, or null
     /// if permanently unavailable (e.g. 404 / invalid id) or still throttled after all retries.
     /// </summary>
-    private async Task<string?> GetJsonWithRetryAsync(string url)
+    private async Task<string?> GetJsonWithRetryAsync(string url, CancellationToken cancellationToken = default)
     {
         int[] backoffMs = { 500, 1000, 2000 };
         for (int attempt = 0; ; attempt++)
@@ -39,10 +39,10 @@ public class DeezerMetadataService : IMusicMetadataService
             bool transient = false;
             try
             {
-                var response = await _httpClient.GetAsync(url);
+                using var response = await _httpClient.GetAsync(url, cancellationToken);
                 if (response.IsSuccessStatusCode)
                 {
-                    var json = await response.Content.ReadAsStringAsync();
+                    var json = await response.Content.ReadAsStringAsync(cancellationToken);
                     if (!IsQuotaError(json))
                     {
                         return json;
@@ -59,14 +59,14 @@ public class DeezerMetadataService : IMusicMetadataService
                     transient = true;
                 }
             }
-            catch
+            catch (Exception) when (!cancellationToken.IsCancellationRequested)
             {
                 transient = true; // network error / timeout -> retry
             }
 
             if (transient && attempt < backoffMs.Length)
             {
-                await Task.Delay(backoffMs[attempt]);
+                await Task.Delay(backoffMs[attempt], cancellationToken);
                 continue;
             }
             return null;
@@ -91,6 +91,48 @@ public class DeezerMetadataService : IMusicMetadataService
         {
             return false;
         }
+    }
+
+    public async Task<List<Song>> GetRadioAsync(
+        string seedType, string id, int limit, CancellationToken cancellationToken)
+    {
+        if (!long.TryParse(id, out var numericId) || numericId <= 0 || limit <= 0)
+            return [];
+
+        var artistId = numericId;
+        if (seedType == "song")
+        {
+            var seedJson = await GetJsonWithRetryAsync($"{BaseUrl}/track/{numericId}", cancellationToken);
+            if (seedJson == null) return [];
+
+            using var seed = JsonDocument.Parse(seedJson);
+            if (!seed.RootElement.TryGetProperty("artist", out var artist)
+                || !artist.TryGetProperty("id", out var artistIdElement)
+                || !artistIdElement.TryGetInt64(out artistId))
+            {
+                return [];
+            }
+        }
+        else if (seedType != "artist")
+        {
+            return [];
+        }
+
+        var count = Math.Min(limit, 50);
+        var json = await GetJsonWithRetryAsync(
+            $"{BaseUrl}/artist/{artistId}/radio?limit={count}", cancellationToken);
+        if (json == null) return [];
+
+        using var response = JsonDocument.Parse(json);
+        if (!response.RootElement.TryGetProperty("data", out var tracks) || tracks.ValueKind != JsonValueKind.Array)
+            return [];
+
+        return tracks.EnumerateArray()
+            .Where(track => !track.TryGetProperty("readable", out var readable) || readable.ValueKind != JsonValueKind.False)
+            .Select(track => ParseDeezerTrack(track))
+            .Where(ShouldIncludeSong)
+            .Take(count)
+            .ToList();
     }
 
     public async Task<List<Song>> SearchSongsAsync(string query, int limit = 20)

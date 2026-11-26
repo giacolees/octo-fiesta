@@ -132,6 +132,8 @@ public class SubsonicSettings
     /// Values: "Deezer", "Qobuz", "Tidal", "Yandex", "SquidWTF" (deprecated)
     /// </summary>
     public MusicService MusicService { get; set; } = MusicService.Deezer;
+
+    public bool EnableDeezerRadio { get; set; }
     
     /// <summary>
     /// Storage mode for downloaded files (default: Permanent)
